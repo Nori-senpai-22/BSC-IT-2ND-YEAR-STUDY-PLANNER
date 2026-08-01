@@ -192,47 +192,44 @@ export default function StudyDashboard() {
   const [openModule, setOpenModule] = useState("Big Data & IoT 600");
   const [note, setNote] = useState("Rework the IoT layer diagram from memory before Sunday.");
   const [loaded, setLoaded] = useState(false);
-  const [saveState, setSaveState] = useState("idle"); // idle | saving | saved | error
+  const [saveState, setSaveState] = useState("idle");
   const saveTimer = useRef(null);
 
-  // Load saved progress once, on mount
+  // Load saved progress from localStorage on mount
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const result = await window.storage.get(STORAGE_KEY, false);
-        if (!cancelled && result?.value) {
-          const parsed = JSON.parse(result.value);
-          if (parsed.topics) setTopics(parsed.topics);
-          if (parsed.deadlines) setDeadlines(parsed.deadlines);
-          if (typeof parsed.note === "string") setNote(parsed.note);
-        }
-      } catch (e) {
-        // No saved state yet — that's fine, we start fresh.
-      } finally {
-        if (!cancelled) setLoaded(true);
+    try {
+      const savedData = localStorage.getItem(STORAGE_KEY);
+      if (savedData) {
+        const parsed = JSON.parse(savedData);
+        if (parsed.topics) setTopics(parsed.topics);
+        if (parsed.deadlines) setDeadlines(parsed.deadlines);
+        if (typeof parsed.note === "string") setNote(parsed.note);
       }
-    })();
-    return () => { cancelled = true; };
+    } catch (e) {
+      // Fallback if localStorage fails
+    } finally {
+      setLoaded(true);
+    }
   }, []);
 
-  // Save (debounced) whenever progress changes, after the initial load
+  // Save changes to localStorage automatically (debounced)
   useEffect(() => {
     if (!loaded) return;
     setSaveState("saving");
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
+    
+    saveTimer.current = setTimeout(() => {
       try {
-        await window.storage.set(
+        localStorage.setItem(
           STORAGE_KEY,
-          JSON.stringify({ topics, deadlines, note }),
-          false
+          JSON.stringify({ topics, deadlines, note })
         );
         setSaveState("saved");
       } catch (e) {
         setSaveState("error");
       }
-    }, 500);
+    }, 400);
+
     return () => clearTimeout(saveTimer.current);
   }, [topics, deadlines, note, loaded]);
 
@@ -343,21 +340,16 @@ export default function StudyDashboard() {
             </h1>
             <p className="text-[13px]" style={{ color: C.inkSoft }}>Phase 1 · Chapters 1–3 · 3 Aug – 30 Sep 2026</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <div className="px-3 py-1.5 rounded-full text-[12px] font-semibold" style={{ background: C.lilac100, color: C.plum600 }}>
               {stats.done} / {stats.total} topics done
             </div>
-            <div className="text-[10.5px] font-medium" style={{ color: C.inkSoft }}>
-              {saveState === "saving" && "Saving…"}
+            <div className="text-[11px] font-medium" style={{ color: C.inkSoft }}>
+              {saveState === "saving" && "Saving..."}
               {saveState === "saved" && "Saved ✓"}
-              {saveState === "error" && "Save failed — check connection"}
             </div>
           </div>
         </div>
-
-        {!loaded && (
-          <div className="text-[12px] mb-4" style={{ color: C.inkSoft }}>Loading your saved progress…</div>
-        )}
 
         {tab === "dashboard" && (
           <div className="flex flex-col gap-5">
@@ -509,20 +501,22 @@ export default function StudyDashboard() {
                   style={{ background: C.lilac50, color: C.ink, border: `1px solid ${C.line}` }}
                   placeholder="Jot a quick reminder..."
                 />
-                <p className="text-[11px] italic mt-2" style={{ color: C.inkSoft }}>"Discipline today, freedom tomorrow."</p>
-                <button
-                  onClick={() => {
-                    if (window.confirm("Reset all topic and deadline progress? This can't be undone.")) {
-                      setTopics(seedTopics());
-                      setDeadlines(seedDeadlines());
-                      setNote("");
-                    }
-                  }}
-                  className="text-[11px] font-semibold mt-3 underline"
-                  style={{ color: C.inkSoft }}
-                >
-                  Reset all progress
-                </button>
+                <div className="flex justify-between items-center mt-2">
+                  <p className="text-[11px] italic" style={{ color: C.inkSoft }}>"Discipline today, freedom tomorrow."</p>
+                  <button
+                    onClick={() => {
+                      if (window.confirm("Reset all progress back to default?")) {
+                        localStorage.removeItem(STORAGE_KEY);
+                        setTopics(seedTopics());
+                        setDeadlines(seedDeadlines());
+                        setNote("Rework the IoT layer diagram from memory before Sunday.");
+                      }
+                    }}
+                    className="text-[10.5px] text-red-500 hover:underline"
+                  >
+                    Reset Progress
+                  </button>
+                </div>
               </SectionCard>
             </div>
           </div>
